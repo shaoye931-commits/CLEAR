@@ -13,7 +13,7 @@
 
 **CLEAR** implements **Call-Level Evidence-Guided Attribution and Refinement** for self-invoking code generation. It is designed for programming tasks in which an extended function must explicitly invoke a required base function.
 
-This repository includes the core implementation, two benchmark datasets and draft supplementary public tests. Baselines, ablation variants and experiment results are excluded.
+This repository contains only the core implementation. It does not include baselines, ablation variants, datasets, or experimental results.
 
 ## 1. Project Introduction
 
@@ -73,9 +73,8 @@ CLEAR/
 |   |-- evaluation.py        # Final held-out evaluation
 |   |-- llm.py               # OpenAI-compatible API client
 |   |-- main.py              # Command-line entry point
-|   |-- prepare.py           # Offline generation of supplementary public tests
 |   `-- pipeline.py          # CLEAR Algorithm 1 workflow
-|-- data/                    # Benchmarks and matching *.public.json files
+|-- data/                    # User-provided datasets; ignored by Git
 |-- docker/
 |   `-- Dockerfile           # Isolated Python execution image
 |-- .env.example             # Environment variable template
@@ -96,7 +95,7 @@ CLEAR/
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/shaoye931-commits/CLEAR.git
+git clone https://github.com/yourusername/CLEAR.git
 cd CLEAR
 
 # 2. Create and activate a virtual environment
@@ -132,7 +131,7 @@ All prompts sent to the model are written in English. API keys are read only fro
 
 ### 4.4 Dataset Placement
 
-The bundled CodeEval-Pro-compatible files are located at
+Datasets are not included in this repository. Place CodeEval-Pro-compatible files at:
 
 ```text
 data/humaneval_pro.json
@@ -163,29 +162,7 @@ python -m src.main --mode mock
 python -m src.main --mode inspect
 ```
 
-### 5.4 Prepare two public tests per task
-
-Section 3.6 of the paper requires two fixed public tests for each task and human verification of every supplement. This implementation reserves at least one original test for final evaluation. It takes up to two unique original assertions in source order for feedback. Repeated assertions stay together in the held-out set. The original benchmark files remain unchanged.
-
-| Dataset | Tasks needing review | Draft assertions | Public after review | Held out |
-| --- | ---: | ---: | ---: | ---: |
-| [HumanEval Pro](data/humaneval_pro.public.json) | 17 | 29 | 328 | 340 |
-| [MBPP Pro](data/mbpp_pro.public.json) | 42 | 67 | 756 | 648 |
-
-These are new model-generated drafts. The original manually verified suites from the paper were unavailable. Review each entry against the base and extended specifications, checking inputs, expected values and the intended function signature. Correct any errors and set `"reviewed": true` only after checking all assertions for that task. Keep this field false when editing an approved draft. Run `python -m src.main --mode inspect` again. Full runs require `pending_public_tests=0`. Individual tasks with two available public tests can run immediately.
-
-Some prompts omit the extended declaration or end with a helper. The optional `signature` field supplies the extended interface. Names and arities were checked against benchmark call sites, with descriptive parameter names supplied where missing. For MBPP Pro 104 and 311 only the callable name and arity were extracted from the sole benchmark call. HumanEval Pro 41 still declares the same name for both functions and remains unresolved.
-
-To generate a fresh draft for incomplete tasks, configure the model and endpoint in `.env` and run this optional offline preparation step before experiments.
-
-```bash
-python -m src.main --mode prepare --dataset humaneval \
-  --model-kind open-weight --max-api-requests 40 --max-total-tokens 100000 --allow-api
-```
-
-The request contains only specifications, signatures and the number of missing cases. Preparation writes `<dataset>.draft.json` next to the dataset and leaves the active file untouched. After manual review, save the reviewed copy as `<dataset>.public.json`. Use the same dataset and reviewed file with `src.data.load_generation_dataset` across iterative methods. Run metadata records both file hashes. Generation and refinement receive only the public view. The evaluator uses the remaining original cases after the candidate is sealed.
-
-### 5.5 Run One Task
+### 5.4 Run One Task
 
 ```bash
 python -m src.main --mode run \

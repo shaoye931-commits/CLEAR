@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import time
 from dataclasses import asdict, dataclass
 from typing import Callable
@@ -16,7 +15,7 @@ from src.agents.generation import (
     generate_initial_candidate,
     reset_and_generate,
 )
-from src.analysis.ast_checks import StaticCheckResult, check_candidate
+from src.analysis.ast_checks import check_candidate
 from src.analysis.contract import build_dependency_contract
 from src.analysis.trace import TestExecutionStatus, TraceResult, collect_public_trace
 from src.config import DATRConfig
@@ -25,16 +24,16 @@ from src.experiments.records import (
     IterationRecord,
     SealedCandidate,
     TaskRunRecord,
-    to_jsonable,
 )
 from src.experiments.storage import RunStorage
 from src.models import GenerationTask
+from src.repair.history import HistoryEntry, summarize_history
 from src.repair.targeting import (
-    ModificationConstraints,
     RefinementModelConfig,
     RefinementResult,
     build_constraints,
     refine_candidate,
+    unchanged_functions,
     update_frozen_functions,
 )
 from src.reuse import DockerUnavailableError
@@ -44,23 +43,9 @@ TraceCollector = Callable[..., TraceResult]
 
 
 @dataclass(frozen=True)
-class HistoryEntry:
-    iteration: int
-    structural_violations: tuple[str, ...] = ()
-    test_feedback: tuple[object, ...] = ()
-    call_evidence: tuple[object, ...] = ()
-    diagnosis: object | None = None
-
-
-@dataclass(frozen=True)
 class PipelineResult:
     record: TaskRunRecord
     sealed_candidate: SealedCandidate | None
-
-
-def summarize_history(history: list[HistoryEntry]) -> str:
-    """Summarize evidence only; the current candidate is deliberately excluded."""
-    return json.dumps(to_jsonable(history), ensure_ascii=False, separators=(",", ":"))
 
 
 def run_clear_task(
@@ -141,7 +126,6 @@ def run_clear_task(
         record.iterations.append(iteration_record)
         diagnosis_run: DiagnosisRun | None = None
         trace: TraceResult | None = None
-        constraints: ModificationConstraints | None = None
 
         if not static.passed:
             violations = tuple(f"{item.code}: {item.message}" for item in static.issues)
@@ -159,6 +143,7 @@ def run_clear_task(
                 record.failure_reasons.append(str(error))
                 iteration_record.action = "environment_blocked"
                 return seal(current_code, "environment_blocked", "environment_error", iteration)
+            trace = trace.select_evidence(config.evidence_mode)
             iteration_record.trace = trace
             if trace.execution_status is TestExecutionStatus.PASS:
                 iteration_record.action = "pass"
@@ -177,20 +162,14 @@ def run_clear_task(
                 diagnosis_config,
             )
             add_usage(diagnosis_run)
-            frozen_functions = update_frozen_functions(
-                frozen_functions, diagnosis_run.diagnosis, contract
-            )
-            constraints = build_constraints(
-                diagnosis_run.diagnosis, contract, frozen_functions
-            )
             iteration_record.diagnosis = diagnosis_run
-            iteration_record.constraints = constraints
             history.append(
                 HistoryEntry(
                     iteration,
                     test_feedback=trace.test_outcomes,
                     call_evidence=trace.calls,
                     diagnosis=diagnosis_run.diagnosis,
+                    assessments=diagnosis_run.assessments,
                 )
             )
 
@@ -198,7 +177,7 @@ def run_clear_task(
             iteration_record.action = "budget_exhausted"
             return seal(current_code, "refinement_budget_exhausted", "fail", iteration)
 
-        if iteration == config.refinement_budget - 1:
+        if config.context_reset and iteration == config.refinement_budget - 1:
             generated: GenerationResult | RefinementResult = reset_and_generate(
                 task,
                 contract,
@@ -220,7 +199,17 @@ def run_clear_task(
             )
             iteration_record.action = "structural_regeneration"
         else:
-            assert diagnosis_run is not None and trace is not None and constraints is not None
+            assert diagnosis_run is not None and trace is not None
+            if config.history_and_freezing:
+                frozen_functions = update_frozen_functions(
+                    frozen_functions, diagnosis_run.diagnosis, contract, diagnosis_run.assessments
+                )
+            # D_t and the current evidence are supplied separately from earlier rounds.
+            constraints = build_constraints(
+                diagnosis_run.diagnosis, contract, frozen_functions,
+                prior_history=history[:-1], history_and_freezing=config.history_and_freezing,
+            )
+            iteration_record.constraints = constraints
             generated = refine_candidate(
                 task,
                 current_code,
@@ -235,7 +224,12 @@ def run_clear_task(
 
         iteration_record.generation = generated
         add_usage(generated)
-        current_code = generated.code or ""
+        next_code = generated.code or ""
+        frozen_functions = (
+            unchanged_functions(current_code, next_code, frozen_functions)
+            if iteration_record.action == "constrained_refinement" else set()
+        )
+        current_code = next_code
         record.snapshots.append(
             CandidateSnapshot.capture(f"candidate_{iteration + 1}", current_code)
         )

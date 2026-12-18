@@ -36,6 +36,7 @@ class FunctionCallRecord:
     output_summary: str | None
     error_type: str | None
     error_summary: str | None
+    test_ordinal: int | None = None
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,21 @@ class TraceResult:
     calls: tuple[FunctionCallRecord, ...]
     sandbox_stdout: str = ""
     sandbox_stderr: str = ""
+
+    def select_evidence(self, mode: str) -> TraceResult:
+        """RQ3 uses completion order for exceptions and entry order otherwise."""
+        if mode == "full":
+            return self
+        if mode not in ("test", "single"):
+            raise ValueError(f"unknown evidence mode: {mode}")
+        # Program output can echo calls omitted from the selected evidence.
+        filtered = replace(self, calls=(), sandbox_stdout="", sandbox_stderr="")
+        if mode == "test" or not self.calls:
+            return filtered
+        selected = next((call for call in self.calls if call.status == "fail"), None)
+        if selected is None:
+            selected = min(self.calls, key=lambda call: call.call_id)
+        return replace(filtered, calls=(selected,))
 
 
 _DRIVER = Template(
@@ -77,6 +93,12 @@ def _summary(value):
             text = "<unrepresentable>"
     return text if len(text) <= 512 else text[:509] + "..."
 
+def _error_summary_text(error):
+    try:
+        return _summary(str(error))
+    except BaseException:
+        return "<unrepresentable>"
+
 try:
     import solution
     _original = getattr(solution, _base_name)
@@ -99,7 +121,7 @@ try:
                 "status": "fail",
                 "output_summary": None,
                 "error_type": type(error).__name__,
-                "error_summary": _summary(str(error)),
+                "error_summary": _error_summary_text(error),
             })
             raise
         _calls.append({
@@ -121,11 +143,11 @@ try:
     except BaseException as error:
         _execution_status = "fail"
         _error_type = type(error).__name__
-        _error_summary = _summary(str(error))
+        _error_summary = _error_summary_text(error)
 except BaseException as error:
     _execution_status = "fail"
     _error_type = type(error).__name__
-    _error_summary = _summary(str(error))
+    _error_summary = _error_summary_text(error)
 finally:
     if _original is not None:
         try:
@@ -229,7 +251,10 @@ def collect_public_trace(
             )
         outcome, test_calls, test_stdout, test_stderr = captured
         outcomes.append(outcome)
-        calls.extend(replace(call, call_id=call.call_id + call_offset) for call in test_calls)
+        calls.extend(
+            replace(call, call_id=call.call_id + call_offset, test_ordinal=test.ordinal)
+            for call in test_calls
+        )
         call_offset += max((call.call_id for call in test_calls), default=0)
         stdout.append(test_stdout)
         stderr.append(test_stderr)

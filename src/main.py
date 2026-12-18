@@ -82,7 +82,16 @@ def _inspect(args: argparse.Namespace) -> int:
     return 0
 
 
-def _mock() -> int:
+def _method_options(args: argparse.Namespace) -> dict[str, object]:
+    return {
+        "refinement_budget": args.refinement_budget,
+        "evidence_mode": args.evidence_mode,
+        "history_and_freezing": not args.no_history_and_freezing,
+        "context_reset": not args.no_context_reset,
+    }
+
+
+def _mock(args: argparse.Namespace) -> int:
     task = GenerationTask(
         "mock",
         "demo",
@@ -100,13 +109,15 @@ def _mock() -> int:
 
     def llm(prompt, config):
         if "fault diagnosis agent" in prompt:
-            return LLMResponse(
-                '{"fault_category":"BASE","supporting_call_ids":[1,2],'
-                '"explanation":"Observed base outputs contradict the base specification."}',
-                10,
-                10,
-            )
-        if "Refine the current candidate" in prompt:
+            evidence = json.loads(prompt.split("BEGIN_EVIDENCE\n")[1].split("\nEND_EVIDENCE")[0])
+            ids = [call["call_id"] for call in evidence.get("call_level_evidence", [])]
+            return LLMResponse(json.dumps({
+                "fault_category": "BASE",
+                "supporting_call_ids": ids,
+                "call_assessments": {str(i): "INCONSISTENT" for i in ids},
+                "explanation": "Returning a constant contradicts the base specification.",
+            }), 10, 10)
+        if "Refine the current candidate" in prompt or "Mode: context reset" in prompt:
             return LLMResponse(f"```python\n{good}```", 10, 10)
         return LLMResponse(f"```python\n{bad}```", 10, 10)
 
@@ -121,14 +132,14 @@ def _mock() -> int:
             TestExecutionStatus.FAIL,
             (PublicTestOutcome(1, "fail", "AssertionError", ""), PublicTestOutcome(2, "ok", None, None)),
             (
-                FunctionCallRecord(1, "base", "[1]", "{}", "ok", "0", None, None),
-                FunctionCallRecord(2, "base", "[2]", "{}", "ok", "0", None, None),
+                FunctionCallRecord(1, "base", "[1]", "{}", "ok", "0", None, None, 1),
+                FunctionCallRecord(2, "base", "[2]", "{}", "ok", "0", None, None, 1),
             ),
         )
 
     result = run_clear_task(
         task,
-        DATRConfig(model_name="mock", run_id="mock"),
+        DATRConfig(model_name="mock", run_id="mock", **_method_options(args)),
         llm,
         trace_collector=trace_collector,
     )
@@ -163,6 +174,7 @@ def _run(args: argparse.Namespace) -> int:
         run_id=args.run_id or "prepare",
         allow_real_api=True,
         temperature=temperature,
+        **_method_options(args),
     )
     dataset_name, path = _dataset(config, args.dataset)
     budget = APICallBudget(args.max_api_requests, args.max_total_tokens)
@@ -273,13 +285,20 @@ def main() -> int:
     parser.add_argument("--api-key-env")
     parser.add_argument("--max-api-requests", type=int)
     parser.add_argument("--max-total-tokens", type=int)
+    parser.add_argument("--refinement-budget", type=int, default=3,
+                        help="Refinement opportunities, including the optional final reset")
+    parser.add_argument("--evidence-mode", choices=("full", "single", "test"), default="full")
+    parser.add_argument("--no-history-and-freezing", action="store_true",
+                        help="Disable history and preservation during conventional refinement")
+    parser.add_argument("--no-context-reset", action="store_true",
+                        help="Use the last opportunity for ordinary refinement")
     parser.add_argument("--allow-api", action="store_true")
     args = parser.parse_args()
     try:
         if args.mode == "inspect":
             return _inspect(args)
         if args.mode == "mock":
-            return _mock()
+            return _mock(args)
         if args.dataset == "all":
             raise RuntimeError(f"{args.mode} mode requires one dataset")
         return _run(args)

@@ -9,10 +9,10 @@ from pathlib import Path
 
 DATR_ROOT = Path(__file__).resolve().parent
 PROJECT_ROOT = DATR_ROOT.parent
-CLEAR_METHOD_VERSION = "CLEAR-v1"
-INITIAL_PROMPT_VERSION = "CLEAR-Initial-v1"
-DIAGNOSIS_PROMPT_VERSION = "CLEAR-Diagnosis-v1"
-REFINEMENT_PROMPT_VERSION = "CLEAR-Refinement-v1"
+CLEAR_METHOD_VERSION = "CLEAR-v2"
+INITIAL_PROMPT_VERSION = "CLEAR-Initial-v2"
+DIAGNOSIS_PROMPT_VERSION = "CLEAR-Diagnosis-v2"
+REFINEMENT_PROMPT_VERSION = "CLEAR-Refinement-v2"
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,9 @@ class DATRConfig:
     run_id: str = field(default_factory=lambda: time.strftime("%Y%m%d_%H%M%S"))
     output_root: Path = PROJECT_ROOT / "results"
     method_version: str = CLEAR_METHOD_VERSION
+    evidence_mode: str = "full"
+    history_and_freezing: bool = True
+    context_reset: bool = True
 
     @classmethod
     def from_environment(cls, **overrides: object) -> "DATRConfig":
@@ -65,6 +68,8 @@ class DATRConfig:
     def __post_init__(self) -> None:
         if not self.run_id or Path(self.run_id).name != self.run_id or self.run_id in {".", ".."}:
             raise ValueError("run_id must be a plain directory name")
+        if self.evidence_mode not in ("full", "single", "test"):
+            raise ValueError("evidence_mode must be full, single or test")
         if self.refinement_budget < 1:
             raise ValueError("refinement_budget must be positive")
         if self.public_test_timeout_s <= 0:

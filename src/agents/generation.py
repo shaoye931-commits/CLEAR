@@ -81,7 +81,7 @@ def build_generation_prompt(
     contract: DependencyContract,
     *,
     structural_feedback: tuple[str, ...] = (),
-    history_summary: str | None = None,
+    history_summary: list[dict[str, object]] | None = None,
     context_reset: bool = False,
 ) -> str:
     payload: dict[str, object] = _task_payload(task, contract)
@@ -90,9 +90,14 @@ def build_generation_prompt(
     if history_summary is not None:
         payload["summarized_execution_feedback"] = history_summary
     mode = "context reset" if context_reset else "dependency-guided generation"
+    reset_instruction = (
+        "Start afresh from the original specifications. Use the failure summary to explore "
+        "a different implementation. Historical diagnoses are tentative.\n" if context_reset else ""
+    )
     return (
         f"Prompt-Version: {INITIAL_PROMPT_VERSION}\n"
         f"Mode: {mode}\n"
+        f"{reset_instruction}"
         "Generate one complete Python program from the two function specifications.\n"
         "Reason through the base function, the extended function, and their dependency before coding.\n"
         "Define both required functions, preserve their specified interfaces, and make the extended function "
@@ -171,7 +176,7 @@ def generate_initial_candidate(
 def reset_and_generate(
     task: GenerationTask,
     contract: DependencyContract,
-    history_summary: str,
+    history_summary: list[dict[str, object]],
     llm: GenerationLLM,
     model_config: GenerationModelConfig,
     reset_temperature: float,

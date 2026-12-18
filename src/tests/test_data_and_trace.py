@@ -1,18 +1,68 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
 from src.analysis.contract import build_dependency_contract
 from src.analysis.trace import TestExecutionStatus, _DRIVER, collect_public_trace
 from src.data import load_evaluation_dataset, load_generation_dataset
+from src.models import TestCase
 from src.reuse import DockerArtifactResult, SandboxResult
+from src.tests.test_clear_core import task
 
 
 class DataAndTraceTests(unittest.TestCase):
+    def test_nested_proxy_calls_keep_entry_ids_and_propagate_original_error(self):
+        # Only this fixed synthetic fixture runs in the local test subprocess.
+        code = """
+class OriginalError(Exception):
+    def __str__(self):
+        raise ValueError()
+
+def base(x, *, step=1):
+    if x < 0:
+        raise OriginalError()
+    return base(x - step, step=step) + 1 if x else 0
+
+def extended(xs):
+    return [base(x, step=2) for x in xs]
+"""
+        sample = task()
+        tests = (
+            TestCase(1, "assert extended([2]) == [1]"),
+            TestCase(2, "extended([-1])"),
+        )
+
+        def run_fixture(source, driver, *, artifact_name, **kwargs):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "solution.py").write_text(source, encoding="utf-8")
+                run = subprocess.run(
+                    [sys.executable, "-c", driver], cwd=root, timeout=10, capture_output=True,
+                )
+                artifact = (root / artifact_name).read_text(encoding="utf-8")
+                return DockerArtifactResult(SandboxResult(run.returncode == 0, "", "", run.returncode), artifact)
+
+        with mock.patch("src.analysis.trace.run_untrusted_python_with_artifact", run_fixture):
+            trace = collect_public_trace(
+                replace(sample, public_tests=tests), build_dependency_contract(sample).contract, code
+            )
+        self.assertEqual([call.call_id for call in trace.calls], [2, 1, 3])
+        self.assertEqual([call.test_ordinal for call in trace.calls], [1, 1, 2])
+        inner, outer, failed = trace.calls
+        self.assertEqual(json.loads(inner.kwargs_summary), {"step": 2})
+        self.assertEqual(json.loads(outer.args_summary), [2])
+        self.assertEqual(outer.output_summary, "1")
+        self.assertEqual(failed.error_type, "OriginalError")
+        self.assertEqual(trace.test_outcomes[0].status, "ok")
+        self.assertEqual(trace.test_outcomes[1].error_type, "OriginalError")
+
     def test_first_two_tests_are_public_and_rest_are_held_out(self) -> None:
         row = {
             "id": 1,
@@ -82,6 +132,7 @@ class DataAndTraceTests(unittest.TestCase):
             )
         self.assertEqual(trace.execution_status, TestExecutionStatus.PASS)
         self.assertEqual([item.call_id for item in trace.calls], [1, 2])
+        self.assertEqual([item.test_ordinal for item in trace.calls], [1, 2])
         self.assertEqual(runner.call_count, 2)
 
     def test_proxy_assigns_call_id_before_invocation(self) -> None:

@@ -22,7 +22,7 @@ def build_refinement_prompt(
     supporting = set(diagnosis.supporting_call_ids)
     relevant_calls = [
         asdict(call) for call in trace.calls
-        if not supporting or call.call_id in supporting
+        if call.call_id in supporting
     ]
     payload = {
         "base_function_specification": task.base_problem,
@@ -31,14 +31,23 @@ def build_refinement_prompt(
         "diagnosis": asdict(diagnosis),
         "modification_constraints": asdict(constraints),
         "test_level_feedback": [asdict(item) for item in trace.test_outcomes],
-        "supporting_call_records": relevant_calls,
         "required_dependency": f"{contract.extended_name}->{contract.base_name}",
     }
+    if relevant_calls:
+        payload["supporting_call_records"] = relevant_calls
+    guidance = ""
+    if constraints.historical_feedback:
+        guidance += (
+            "Use historical feedback to avoid repeating failed changes. "
+            "Prefer current evidence when it contradicts earlier diagnoses.\n"
+        )
+    if constraints.preservation_targets:
+        guidance += "Keep preservation_targets unchanged unless new evidence requires a change.\n"
     return (
         f"Prompt-Version: {REFINEMENT_PROMPT_VERSION}\n"
         "You are CLEAR's code generation agent. Refine the current candidate under the supplied constraints.\n"
-        "Modify only the stated targets according to the diagnostic guidance. Preserve every stated target "
-        "and every historically frozen function unless the current constraints explicitly require it to change.\n"
+        "Focus edits on modification_targets according to the diagnostic guidance.\n"
+        f"{guidance}"
         "Keep both required function definitions and the explicit extended-to-base call.\n"
         "Return one complete Python program in exactly one fenced Python code block and no explanation.\n"
         "BEGIN_REFINEMENT\n"

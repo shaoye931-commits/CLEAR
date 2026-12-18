@@ -55,6 +55,12 @@ class DiagnosisLLM(Protocol):
 
 
 @dataclass(frozen=True)
+class CallAssessment:
+    call_id: int
+    verdict: str
+
+
+@dataclass(frozen=True)
 class DiagnosisRun:
     prompt: str
     raw_response: str
@@ -65,6 +71,7 @@ class DiagnosisRun:
     elapsed_seconds: float
     call_count: int
     reasoning_tokens: int | None = None
+    assessments: tuple[CallAssessment, ...] = ()
 
 
 def build_diagnosis_prompt(
@@ -79,24 +86,37 @@ def build_diagnosis_prompt(
         "required_dependency": f"{contract.extended_name}->{contract.base_name}",
         "candidate_program": candidate_code,
         "test_level_feedback": [asdict(item) for item in trace.test_outcomes],
-        "call_level_evidence": [asdict(item) for item in trace.calls],
     }
     schema = {
         "fault_category": "BASE|CALL|EXT|UNDETERMINED",
-        "supporting_call_ids": [1],
+        "supporting_call_ids": [],
         "explanation": "evidence-grounded inconsistency",
     }
+    if trace.calls:
+        payload["call_level_evidence"] = [asdict(item) for item in trace.calls]
+        schema["call_assessments"] = {"<call_id>": "CONSISTENT|INCONSISTENT|UNCERTAIN"}
+        analysis = (
+            "For each normal base return, compare the observed output for its positional and keyword "
+            "arguments with the base specification. Report one call_assessments verdict keyed by ID. "
+            "Use UNCERTAIN when the specification or observation is insufficient. "
+            "Exceptional calls are marked EXCEPTION by the runtime and need no verdict. "
+            "An exception alone does not establish a base implementation fault. "
+            "Cite the IDs supporting your diagnosis when available. Never invent calls.\n"
+        )
+    else:
+        analysis = (
+            "Use the specifications, candidate and test feedback only. "
+            "Leave supporting_call_ids empty. Do not infer unobserved values.\n"
+        )
     return (
         f"Prompt-Version: {DIAGNOSIS_PROMPT_VERSION}\n"
-        "You are CLEAR's fault diagnosis agent. Diagnose; do not modify code.\n"
-        "For every observed base-function call, compare its arguments, status, and output with the base "
-        "specification. Treat an exception as evidence, not by itself as proof of a base implementation fault.\n"
-        "Then inspect whether the extended function supplied appropriate arguments and processed returned "
+        "You are CLEAR's fault diagnosis agent. Diagnose without modifying code.\n"
+        f"{analysis}"
+        "Inspect whether the extended function supplied appropriate arguments and processed returned "
         "values according to its specification.\n"
         "Choose BASE for an inconsistent base implementation, CALL for an invocation or interface "
         "inconsistency, EXT for incorrect extended-function result processing, and UNDETERMINED when the "
         "available evidence is insufficient. Do not claim correctness for unobserved inputs.\n"
-        "Cite supporting call IDs when available and do not invent calls.\n"
         "Return exactly one JSON object and no markdown.\n"
         f"JSON schema: {json.dumps(schema)}\n"
         "BEGIN_EVIDENCE\n"
@@ -105,9 +125,24 @@ def build_diagnosis_prompt(
     )
 
 
-def _parse_diagnosis(raw: str, trace: TraceResult) -> DiagnosisRecord:
+def _assess_calls(payload: dict, trace: TraceResult) -> tuple[CallAssessment, ...]:
+    """Equation 4. A missing or invalid judgment never counts as evidence of consistency."""
+    judgments = payload.get("call_assessments")
+    if not isinstance(judgments, dict):
+        judgments = {}
+    result = []
+    for call in trace.calls:
+        verdict = judgments.get(str(call.call_id))
+        if call.status == "fail":
+            verdict = "EXCEPTION"
+        elif verdict not in ("CONSISTENT", "INCONSISTENT", "UNCERTAIN"):
+            verdict = "UNCERTAIN"
+        result.append(CallAssessment(call.call_id, verdict))
+    return tuple(result)
+
+
+def _parse_diagnosis(payload: dict, trace: TraceResult) -> DiagnosisRecord:
     try:
-        payload = json.loads(raw)
         category = FaultCategory(payload["fault_category"])
         call_ids = payload.get("supporting_call_ids", [])
         explanation = payload["explanation"]
@@ -120,7 +155,7 @@ def _parse_diagnosis(raw: str, trace: TraceResult) -> DiagnosisRecord:
             or not explanation.strip()
         ):
             raise ValueError("invalid diagnosis fields")
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+    except (KeyError, TypeError, ValueError):
         return DiagnosisRecord(
             FaultCategory.UNDETERMINED,
             (),
@@ -150,16 +185,24 @@ def run_llm_diagnosis(
         )
         return DiagnosisRun(
             prompt, "", diagnosis, None, None, None, elapsed,
-            getattr(error, "attempts", 1), None,
+            getattr(error, "attempts", 1), None, _assess_calls({}, trace),
         )
+    try:
+        payload = json.loads(response.content)
+    except (ValueError, TypeError):
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    diagnosis = _parse_diagnosis(payload, trace)
     return DiagnosisRun(
         prompt,
         response.content,
-        _parse_diagnosis(response.content, trace),
+        diagnosis,
         response.prompt_tokens,
         response.completion_tokens,
         response.estimated_cost,
         time.perf_counter() - started,
         getattr(response, "request_attempts", 1),
         getattr(response, "reasoning_tokens", None),
+        _assess_calls(payload, trace),
     )

@@ -5,11 +5,12 @@ import time
 from dataclasses import dataclass
 from typing import Protocol
 
-from src.agents.diagnosis import DiagnosisRecord, FaultCategory
+from src.agents.diagnosis import CallAssessment, DiagnosisRecord, FaultCategory
 from src.analysis.contract import DependencyContract
 from src.analysis.trace import TraceResult
 from src.config import DATRConfig
 from src.models import GenerationTask
+from src.repair.history import HistoryEntry, summarize_history
 from src.reuse import extract_code
 
 
@@ -20,6 +21,7 @@ class ModificationConstraints:
     diagnostic_guidance: str
     required_definitions: tuple[str, str]
     required_call: tuple[str, str]
+    historical_feedback: tuple[dict[str, object], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -64,21 +66,50 @@ class RefinementResult:
     reasoning_tokens: int | None = None
 
 
+def unchanged_functions(before: str, after: str, names: set[str]) -> set[str]:
+    """Historical evidence applies only to the version of a function that was observed."""
+    if not names:
+        return set()
+
+    def definitions(code: str) -> dict[str, str]:
+        return {
+            node.name: ast.dump(node)
+            for node in ast.parse(code).body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in names
+        }
+
+    try:
+        old, new = definitions(before), definitions(after)
+    except SyntaxError:
+        return set()
+    return {name for name in old.keys() & new.keys() if old[name] == new[name]}
+
+
 def update_frozen_functions(
     frozen_functions: set[str],
     diagnosis: DiagnosisRecord,
     contract: DependencyContract,
+    assessments: tuple[CallAssessment, ...] = (),
 ) -> set[str]:
-    updated = set(frozen_functions)
-    if diagnosis.fault_category is FaultCategory.BASE:
-        updated.discard(contract.base_name)
-        updated.add(contract.extended_name)
-    elif diagnosis.fault_category is FaultCategory.EXT:
-        updated.discard(contract.extended_name)
-        updated.add(contract.base_name)
-    elif diagnosis.fault_category is FaultCategory.CALL:
-        updated.discard(contract.base_name)
-        updated.discard(contract.extended_name)
+    """Carry soft preservation across iterations, subject to new evidence."""
+    base, extended = contract.base_name, contract.extended_name
+    category = diagnosis.fault_category
+    if category is FaultCategory.CALL:
+        return set()  # Either interface may need to change.
+    if category is FaultCategory.BASE:
+        return {extended}
+    updated = frozen_functions & {base, extended}
+    if category is FaultCategory.EXT:
+        updated.discard(extended)
+        # Table 3 protects the base this round. Only observations justify a new
+        # base freeze that persists into a later ambiguous round.
+    verdicts = {a.verdict for a in assessments}
+    if "INCONSISTENT" in verdicts:
+        updated.discard(base)
+    elif verdicts == {"CONSISTENT"}:
+        # When attribution is ambiguous, prefer direct observations of the
+        # current base over an older inference about the extended function.
+        return {base}
     return updated
 
 
@@ -86,6 +117,9 @@ def build_constraints(
     diagnosis: DiagnosisRecord,
     contract: DependencyContract,
     frozen_functions: set[str],
+    *,
+    prior_history: list[HistoryEntry] | None = None,
+    history_and_freezing: bool = True,
 ) -> ModificationConstraints:
     category = diagnosis.fault_category
     if category is FaultCategory.BASE:
@@ -101,15 +135,21 @@ def build_constraints(
         modification = (contract.extended_name,)
         preservation = (contract.base_name,)
     else:
-        modification = (contract.base_name, contract.extended_name)
-        preservation = tuple(sorted(frozen_functions))
-    preservation = tuple(dict.fromkeys((*preservation, *sorted(frozen_functions))))
+        functions = (contract.base_name, contract.extended_name)
+        preservation = tuple(name for name in functions if name in frozen_functions)
+        if not history_and_freezing or len(preservation) == len(functions):
+            preservation = ()
+        modification = tuple(name for name in functions if name not in preservation)
+    if not history_and_freezing:
+        preservation = ()
+    feedback = summarize_history(prior_history or [], reset=False) if history_and_freezing else []
     return ModificationConstraints(
         modification,
         preservation,
         diagnosis.explanation,
         (contract.base_name, contract.extended_name),
         contract.dependency,
+        tuple(feedback),
     )
 
 

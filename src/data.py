@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from src.models import (
@@ -31,14 +32,26 @@ class _ParsedTask:
     extended_problem: str
     base_functions: tuple[FunctionMetadata, ...]
     extended_functions: tuple[FunctionMetadata, ...]
-    tests: tuple[TestCase, ...]
+    public_tests: tuple[TestCase, ...]
+    held_out_tests: tuple[TestCase, ...]
+
+
+def _partition(tests: tuple[TestCase, ...]) -> tuple[tuple[TestCase, ...], tuple[TestCase, ...]]:
+    # Repeated benchmark assertions stay together on the held-out side.
+    keys = [ast.dump(ast.parse(test.script())) for test in tests]
+    counts = Counter(keys)
+    public = []
+    held_out = []
+    for case, key in zip(tests, keys):
+        if counts[key] == 1 and len(public) < min(2, len(tests) - 1):
+            public.append(replace(case, ordinal=len(public) + 1))
+        else:
+            held_out.append(case)
+    return tuple(public), tuple(held_out)
 
 
 def _source_for_node(source: str, node: ast.AST) -> str:
-    lines = source.splitlines(keepends=True)
-    start = getattr(node, "lineno", 1) - 1
-    end = getattr(node, "end_lineno", start + 1)
-    return "".join(lines[start:end]).strip()
+    return ast.get_source_segment(source, node) or ast.unparse(node)
 
 
 def _is_test_statement(node: ast.stmt) -> bool:
@@ -137,7 +150,8 @@ def _parse_dataset(path: Path, dataset: str) -> tuple[DatasetReport, tuple[_Pars
         if not tests:
             filtered["no_recognized_tests"] += 1
             continue
-        if len(tests) < 3:
+        public, held_out = _partition(tests)
+        if len(public) < 2:
             issues["insufficient_tests_for_two_public_and_held_out"] += 1
 
         base_problem_value = row.get("raw_problem")
@@ -166,12 +180,13 @@ def _parse_dataset(path: Path, dataset: str) -> tuple[DatasetReport, tuple[_Pars
                 extended_problem=extended_problem,
                 base_functions=base_functions,
                 extended_functions=extended_functions,
-                tests=tests,
+                public_tests=public,
+                held_out_tests=held_out,
             )
         )
 
-    total_tests = sum(len(task.tests) for task in parsed)
-    public_test_count = sum(min(2, len(task.tests)) for task in parsed)
+    public_test_count = sum(len(task.public_tests) for task in parsed)
+    held_out_count = sum(len(task.held_out_tests) for task in parsed)
     report = DatasetReport(
         dataset=dataset,
         source_path=path.resolve(),
@@ -179,29 +194,89 @@ def _parse_dataset(path: Path, dataset: str) -> tuple[DatasetReport, tuple[_Pars
         valid_count=len(parsed),
         filtered_reasons=dict(sorted(filtered.items())),
         issues={key: value for key, value in sorted(issues.items()) if value},
-        total_tests=total_tests,
+        total_tests=public_test_count + held_out_count,
         public_tests=public_test_count,
-        held_out_tests=total_tests - public_test_count,
+        held_out_tests=held_out_count,
     )
     return report, tuple(parsed)
 
 
+def dataset_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+
+
+def _calls(tree: ast.AST, target: str) -> set[str]:
+    return {
+        ast.dump(node) for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == target
+    }
+
+
+def check_supplements(
+    task: GenerationTask, sources: list[str], held_out: tuple[TestCase, ...] = ()
+) -> tuple[TestCase, ...]:
+    if not isinstance(sources, list) or len(sources) != 2 - len(task.public_tests):
+        raise ValueError(f"wrong supplement count for task {task.task_id}")
+    if not task.extended_functions:
+        raise ValueError(f"missing extended signature for task {task.task_id}")
+    target = task.extended_functions[-1].name
+    seen = set()
+    for test in task.public_tests + held_out:
+        seen.update(_calls(ast.parse(test.source), target))
+    tests = []
+    for source in sources:
+        if not isinstance(source, str):
+            raise ValueError(f"expected assertion text for task {task.task_id}")
+        tree = ast.parse(source)
+        if len(tree.body) != 1 or not isinstance(tree.body[0], ast.Assert):
+            raise ValueError(f"expected one assertion for task {task.task_id}")
+        calls = _calls(tree.body[0].test, target)
+        if not calls or calls & seen:
+            raise ValueError(f"expected a new call to {target} for task {task.task_id}")
+        seen.update(calls)
+        tests.append(TestCase(len(task.public_tests) + len(tests) + 1, source))
+    return tuple(tests)
+
+
 def load_generation_dataset(path: Path, dataset: str) -> GenerationDataset:
-    """Return specifications and the first two tests, as required by CLEAR."""
+    """Expose only original public cases and manually approved supplements."""
     report, parsed = _parse_dataset(path, dataset)
-    tasks = tuple(
-        GenerationTask(
-            dataset=dataset,
-            task_id=task.task_id,
-            base_problem=task.base_problem,
-            extended_problem=task.extended_problem,
-            base_functions=task.base_functions,
-            extended_functions=task.extended_functions,
-            public_tests=task.tests[:2],
+    suite_path = path.with_suffix(".public.json")
+    entries = {}
+    if suite_path.exists():
+        suite = json.loads(suite_path.read_text(encoding="utf-8"))
+        if suite["dataset"] != dataset or suite["source_sha256"] != dataset_hash(path):
+            raise ValueError(f"public suite does not match dataset: {suite_path}")
+        for entry in suite["tasks"]:
+            if entry["id"] in entries:
+                raise ValueError(f"duplicate public suite id: {entry['id']}")
+            entries[entry["id"]] = entry
+
+    tasks = []
+    added = 0
+    for item in parsed:
+        entry = entries.pop(item.task_id, {})
+        problem = item.extended_problem
+        functions = item.extended_functions
+        if entry.get("signature"):
+            # Some benchmark prompts end with the helper declaration or omit the target.
+            problem += f"\nRequired extended function:\ndef {entry['signature']}:"
+            functions = extract_function_metadata(problem)
+        task = GenerationTask(
+            dataset, item.task_id, item.base_problem, problem, item.base_functions,
+            functions, item.public_tests,
         )
-        for task in parsed
+        if entry.get("reviewed") is True:
+            supplements = check_supplements(task, entry["tests"], item.held_out_tests)
+            task = replace(task, public_tests=task.public_tests + supplements)
+            added += len(supplements)
+        tasks.append(task)
+    if entries:
+        raise ValueError(f"unknown public suite ids: {list(entries)}")
+    report = replace(
+        report, public_tests=report.public_tests + added, total_tests=report.total_tests + added
     )
-    return GenerationDataset(report=report, tasks=tasks)
+    return GenerationDataset(report=report, tasks=tuple(tasks))
 
 
 def load_evaluation_dataset(path: Path, dataset: str) -> EvaluationDataset:
@@ -211,7 +286,7 @@ def load_evaluation_dataset(path: Path, dataset: str) -> EvaluationDataset:
         EvaluationTask(
             dataset=dataset,
             task_id=task.task_id,
-            held_out_tests=task.tests[2:],
+            held_out_tests=task.held_out_tests,
         )
         for task in parsed
     )
@@ -224,4 +299,4 @@ def load_evaluation_task(path: Path, dataset: str, task_id: TaskId) -> Evaluatio
     task = next((item for item in parsed if str(item.task_id) == str(task_id)), None)
     if task is None:
         raise ValueError(f"evaluation task not found: {task_id}")
-    return EvaluationTask(dataset, task.task_id, task.tests[2:])
+    return EvaluationTask(dataset, task.task_id, task.held_out_tests)

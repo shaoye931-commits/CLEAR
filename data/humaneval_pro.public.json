@@ -1,0 +1,178 @@
+{
+  "dataset": "humaneval_pro",
+  "source_sha256": "6d82ee5369257af570d5794dc161afa1f428f319f229a45ad0c2e7a142c2da65",
+  "tasks": [
+    {
+      "id": 3,
+      "signature": "any_account_below_zero(accounts)"
+    },
+    {
+      "id": 5,
+      "signature": "double_intersperse(numbers, delimiter1, delimiter2)"
+    },
+    {
+      "id": 14,
+      "signature": "all_prefixes_for_list(strings)"
+    },
+    {
+      "id": 20,
+      "signature": "find_closest_pair_across_lists(lists)"
+    },
+    {
+      "id": 21,
+      "signature": "rescale_nested_lists(lists)",
+      "reviewed": false,
+      "tests": [
+        "assert rescale_nested_lists([[6.0, -2.0], [0.0, 1.0, 4.0]]) == [1.0, 0.0, 0.0, 0.25, 1.0]"
+      ]
+    },
+    {
+      "id": 22,
+      "signature": "filter_nested_lists(lists)"
+    },
+    {
+      "id": 28,
+      "signature": "concatenate_lists_of_strings(lists)"
+    },
+    {
+      "id": 31,
+      "reviewed": false,
+      "tests": [
+        "assert prime_check_list([1, 2, 25, 29]) == [(1, False), (2, True), (25, False), (29, True)]",
+        "assert prime_check_list([17, 17, 21]) == [(17, True), (17, True), (21, False)]"
+      ]
+    },
+    {
+      "id": 42,
+      "reviewed": false,
+      "tests": [
+        "assert incr_nested_list([[-4, 0], [9]]) == [[-2, 2], [11]]"
+      ]
+    },
+    {
+      "id": 46,
+      "signature": "sum_fib4_values(positions)"
+    },
+    {
+      "id": 61,
+      "reviewed": false,
+      "tests": [
+        "assert check_bracket_strings(['(())()', ')(', '(()']) == [True, False, False]",
+        "assert check_bracket_strings(['())(', '()()']) == [False, True]"
+      ]
+    },
+    {
+      "id": 63,
+      "signature": "sum_fibfib_positions(positions)"
+    },
+    {
+      "id": 67,
+      "reviewed": false,
+      "tests": [
+        "assert total_mangoes(['3 apples and 2 oranges', '4 apples and 1 oranges'], [8, 9]) == 7",
+        "assert total_mangoes(['12 apples and 6 oranges'], [18]) == 0"
+      ]
+    },
+    {
+      "id": 81,
+      "reviewed": false,
+      "tests": [
+        "assert overall_letter_grades([[4.0, 4.0], [2.0, 4.0]]) == ['A+', 'B']",
+        "assert overall_letter_grades([[0.0], [3.0, 4.0], [2.0, 2.0]]) == ['E', 'A-', 'C']"
+      ]
+    },
+    {
+      "id": 89,
+      "signature": "encrypt_message(strings, rotate_by=2)"
+    },
+    {
+      "id": 92,
+      "reviewed": false,
+      "tests": [
+        "assert filter_tuples([(4, 9, 5), (2, 4, 8)]) == [(4, 9, 5)]",
+        "assert filter_tuples([(2.0, 3, 5), (-3, 2, -1)]) == [(-3, 2, -1)]"
+      ]
+    },
+    {
+      "id": 94,
+      "reviewed": false,
+      "tests": [
+        "assert new_skjkasdkd([[13, 17, 18], [2, 4, 11]]) == 10",
+        "assert new_skjkasdkd([[97, 100, 7, 97]]) == 16"
+      ]
+    },
+    {
+      "id": 101,
+      "reviewed": false,
+      "tests": [
+        "assert sentences_to_words('red,blue\\none two') == [['red', 'blue'], ['one', 'two']]"
+      ]
+    },
+    {
+      "id": 103,
+      "reviewed": false,
+      "tests": [
+        "assert process_tuples([(2, 6), (9, 2), (5, 5)]) == '0b100-10b101'",
+        "assert process_tuples([(8, 3), (3, 7)]) == '-10b101'"
+      ]
+    },
+    {
+      "id": 112,
+      "signature": "process_strings(pairs)"
+    },
+    {
+      "id": 113,
+      "reviewed": false,
+      "tests": [
+        "assert odd_count_nested([['246']]) == [['the number of odd elements 0n the str0ng 0 of the 0nput.']]",
+        "assert odd_count_nested([['57'], ['12']]) == [['the number of odd elements 2n the str2ng 2 of the 2nput.'], ['the number of odd elements 1n the str1ng 1 of the 1nput.']]"
+      ]
+    },
+    {
+      "id": 120,
+      "reviewed": false,
+      "tests": [
+        "assert maximum_for_multiple_arrays([[6, 1, 6], [-1, -5]], [2, 4]) == [[6, 6], [-5, -1]]",
+        "assert maximum_for_multiple_arrays([[8, 2, 7, 1]], [3]) == [[2, 7, 8]]"
+      ]
+    },
+    {
+      "id": 126,
+      "reviewed": false,
+      "tests": [
+        "assert check_sublists_sorted([[1, 1, 2], [4, 4, 4], [2, 1]]) == [True, False, False]",
+        "assert check_sublists_sorted([[0, 4, 8], [1, 2, 1]]) == [True, False]"
+      ]
+    },
+    {
+      "id": 129,
+      "reviewed": false,
+      "tests": [
+        "assert minPath3D([[[2, 1], [4, 3]], [[8, 7], [5, 6]]], 1) == [1, 5]"
+      ]
+    },
+    {
+      "id": 138,
+      "reviewed": false,
+      "tests": [
+        "assert can_each_be_sum_of_even([6, 8, 9, 12]) == [False, True, False, True]",
+        "assert can_each_be_sum_of_even([-8, 0, 102]) == [False, False, True]"
+      ]
+    },
+    {
+      "id": 152,
+      "reviewed": false,
+      "tests": [
+        "assert compare_matches([([7, 1, 4], [3, 1, 9]), ([2], [8])]) == [[4, 0, 5], [6]]"
+      ]
+    },
+    {
+      "id": 162,
+      "reviewed": false,
+      "tests": [
+        "assert list_to_md5_dict(['abc', '', 'abc']) == {'abc': '900150983cd24fb0d6963f7d28e17f72', '': None}",
+        "assert list_to_md5_dict(['a', 'b']) == {'a': '0cc175b9c0f1b6a831c399e269772661', 'b': '92eb5ffee6ae2fec3ad71c777531578f'}"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,410 @@
+{
+  "dataset": "mbpp_pro",
+  "source_sha256": "d1cf09da007c5f6bd4990c8166c72fd39fd73568e4daeee5d433afd90c7f8427",
+  "tasks": [
+    {
+      "id": 4,
+      "reviewed": false,
+      "tests": [
+        "assert find_all_char_long(['go home soon', 'a dog']) == [['home', 'soon'], []]",
+        "assert find_all_char_long(['pear pear plum', 'red blue']) == [['pear', 'pear', 'plum'], ['blue']]"
+      ]
+    },
+    {
+      "id": 19,
+      "signature": "total_count_Substrings(strings)"
+    },
+    {
+      "id": 36,
+      "signature": "total_and_average_volume(radii)"
+    },
+    {
+      "id": 41,
+      "signature": "total_freq_count(lists)"
+    },
+    {
+      "id": 47,
+      "signature": "find_min_first_values(lists)"
+    },
+    {
+      "id": 66,
+      "reviewed": false,
+      "tests": [
+        "assert find_all_unique_elements([[2, 3, 3], [1, 1, 8]]) == [2, 8]",
+        "assert find_all_unique_elements([[0, 0, 4, 6, 6]]) == [4]"
+      ]
+    },
+    {
+      "id": 69,
+      "signature": "average_angle(numbers)"
+    },
+    {
+      "id": 75,
+      "signature": "most_frequent_item(lists)"
+    },
+    {
+      "id": 82,
+      "signature": "total_circumference(radii)"
+    },
+    {
+      "id": 87,
+      "reviewed": false,
+      "tests": [
+        "assert find_solutions([(4, 6, 7), (9, 3, 11)]) == [None, None]",
+        "assert (lambda pairs: len(pairs) == 1 and 3 * pairs[0][0] + 5 * pairs[0][1] == 13)(find_solutions([(3, 5, 13)]))"
+      ]
+    },
+    {
+      "id": 103,
+      "signature": "combined_largest(lists, n)"
+    },
+    {
+      "id": 104,
+      "signature": "total_surface_area(cylinders)",
+      "reviewed": false,
+      "tests": [
+        "assert abs(total_surface_area([(1, 3)]) - 18.84955592153876) < 1e-7",
+        "assert abs(total_surface_area([(2, 2), (1, 1)]) - 31.41592653589793) < 1e-7"
+      ]
+    },
+    {
+      "id": 105,
+      "reviewed": false,
+      "tests": [
+        "assert total_volume_cubes([2, 2, 4]) == 80",
+        "assert total_volume_cubes([1, 5]) == 126"
+      ]
+    },
+    {
+      "id": 107,
+      "signature": "total_occurences(lists)"
+    },
+    {
+      "id": 112,
+      "signature": "sum_of_next_three_perfect_squares(numbers)"
+    },
+    {
+      "id": 119,
+      "reviewed": false,
+      "tests": [
+        "assert combinations_colors_by_lengths(['teal'], [1, 3]) == {1: [('teal',)], 3: [('teal', 'teal', 'teal')]}"
+      ]
+    },
+    {
+      "id": 120,
+      "reviewed": false,
+      "tests": [
+        "assert count_Primes_for_list([0, 1, 2, 3, 4]) == [0, 0, 0, 1, 2]",
+        "assert count_Primes_for_list([11, 12, 20]) == [4, 5, 8]"
+      ]
+    },
+    {
+      "id": 128,
+      "reviewed": false,
+      "tests": [
+        "assert total_surface_area_cubes([2, 4]) == 120"
+      ]
+    },
+    {
+      "id": 129,
+      "reviewed": false,
+      "tests": [
+        "assert sum_of_square_sums([1, 3]) == 36",
+        "assert sum_of_square_sums([2, 2, 4]) == 104"
+      ]
+    },
+    {
+      "id": 137,
+      "signature": "total_volume_cylinders(cylinders)",
+      "reviewed": false,
+      "tests": [
+        "assert abs(total_volume_cylinders([(1, 4)]) - 12.566370614359172) < 1e-7"
+      ]
+    },
+    {
+      "id": 147,
+      "reviewed": false,
+      "tests": [
+        "assert max_sub_array_sum_repeated_multiple([[5, -9, 4], [2]], [2, 3]) == 9"
+      ]
+    },
+    {
+      "id": 151,
+      "signature": "sum_of_third_sides(triangles)",
+      "reviewed": false,
+      "tests": [
+        "assert sum_of_third_sides([(6, 8), (7, 24)]) == 35"
+      ]
+    },
+    {
+      "id": 155,
+      "signature": "highest_average_marks(students)"
+    },
+    {
+      "id": 160,
+      "reviewed": false,
+      "tests": [
+        "assert large_products_from_pairs([([3, 1], [4, 2]), ([5], [6, 7])], 1) == [[12], [35]]",
+        "assert large_products_from_pairs([([2, 5], [3, 4])], 2) == [[20, 15]]"
+      ]
+    },
+    {
+      "id": 164,
+      "signature": "total_and_average_volume(cones)",
+      "reviewed": false,
+      "tests": [
+        "assert all(abs(a - b) < 1e-7 for a, b in zip(total_and_average_volume([{'radius': 1, 'height': 3}, {'radius': 2, 'height': 3}]), (15.707963267948966, 7.853981633974483), strict=True))"
+      ]
+    },
+    {
+      "id": 166,
+      "reviewed": false,
+      "tests": [
+        "assert sum_lucas_numbers(7, 2) == 76",
+        "assert sum_lucas_numbers(8, 3) == 246"
+      ]
+    },
+    {
+      "id": 169,
+      "reviewed": false,
+      "tests": [
+        "assert get_max_sum_list([2, 3, 4, 3]) == 12",
+        "assert get_max_sum_list([4, 5, 6]) == 16"
+      ]
+    },
+    {
+      "id": 171,
+      "reviewed": false,
+      "tests": [
+        "assert first_non_repeating_characters(['abba', 'swiss', 'zzq']) == [None, 'w', 'q']",
+        "assert first_non_repeating_characters(['x', 'aabbcc', 'baa']) == ['x', None, 'b']"
+      ]
+    },
+    {
+      "id": 191,
+      "signature": "filter_weekend_dates(dates)"
+    },
+    {
+      "id": 193,
+      "reviewed": false,
+      "tests": [
+        "assert and_tuples_list([(7, 8), (3, 9)]) == [(3, 8)]"
+      ]
+    },
+    {
+      "id": 195,
+      "reviewed": false,
+      "tests": [
+        "assert average_median_trapeziums([(2, 8, 3), (4, 10, 8)]) == 6"
+      ]
+    },
+    {
+      "id": 198,
+      "reviewed": false,
+      "tests": [
+        "assert all_neg_nos([[0, -8, 2], [-4, -4], [7]]) == [-8, -4, -4]",
+        "assert all_neg_nos([[1, 0], [3, 8]]) == []"
+      ]
+    },
+    {
+      "id": 210,
+      "signature": "filter_sentences_with_z(sentences)"
+    },
+    {
+      "id": 226,
+      "reviewed": false,
+      "tests": [
+        "assert sort_by_average_score([{'name': 'A', 'scores': {'x': 10}}, {'name': 'B', 'scores': {'x': 12, 'y': 16}}]) == [{'name': 'B', 'scores': {'x': 12, 'y': 16}}, {'name': 'A', 'scores': {'x': 10}}]"
+      ]
+    },
+    {
+      "id": 239,
+      "reviewed": false,
+      "tests": [
+        "assert extract_all_values(['say \"red\" and \"blue\"', \"none\"]) == [[\"red\", \"blue\"], []]",
+        "assert extract_all_values(['\"a b\" \"a b\"']) == [[\"a b\", \"a b\"]]"
+      ]
+    },
+    {
+      "id": 247,
+      "reviewed": false,
+      "tests": [
+        "assert sum_of_unique_products([[2, 3, 2], [7, 7], [0, 4]]) == 13"
+      ]
+    },
+    {
+      "id": 255,
+      "reviewed": false,
+      "tests": [
+        "assert most_expensive_items_across_datasets([[{'name': 'p', 'price': 7}], [{'name': 'q', 'price': 9}]], 1) == [{'name': 'q', 'price': 9}]"
+      ]
+    },
+    {
+      "id": 260,
+      "reviewed": false,
+      "tests": [
+        "assert tuple(average_rect_coords([(2, 0), (6, 0)])) == (4, 0)",
+        "assert tuple(average_rect_coords([(0, 1), (3, 0), (6, 0)])) == (3, 0)"
+      ]
+    },
+    {
+      "id": 263,
+      "signature": "sort_ips(addresses)"
+    },
+    {
+      "id": 273,
+      "signature": "sum_of_primes(start, end)"
+    },
+    {
+      "id": 274,
+      "signature": "sum_radians(degrees)"
+    },
+    {
+      "id": 279,
+      "reviewed": false,
+      "tests": [
+        "assert complex_merge([[7, 8, 9]]) == ([[7], [8], [9]], [[7], [8]], [[8], [9]])"
+      ]
+    },
+    {
+      "id": 281,
+      "reviewed": false,
+      "tests": [
+        "assert average_tuples_of_tuples([((2, 6), (6, 10))]) == [[4.0, 8.0]]"
+      ]
+    },
+    {
+      "id": 282,
+      "reviewed": false,
+      "tests": [
+        "assert list_of_tuples_modulo([(8, 11), (3, 4)]) == [(2, 3)]",
+        "assert list_of_tuples_modulo([(10, 12, 9), (5, 7, 2)]) == [(0, 5, 1)]"
+      ]
+    },
+    {
+      "id": 287,
+      "reviewed": false,
+      "tests": [
+        "assert compute_powers([[[-2, 3], 3], [[7, 9], 0]]) == [[-8, 27], [1, 1]]"
+      ]
+    },
+    {
+      "id": 291,
+      "reviewed": false,
+      "tests": [
+        "assert SumOfEvens([[2, 3, 6], [1, 4]]) == 12",
+        "assert SumOfEvens([[-4, -1], [0, 8]]) == 4"
+      ]
+    },
+    {
+      "id": 292,
+      "reviewed": false,
+      "tests": [
+        "assert sorted(get_all_adjacent_coordinates([(6, 4)])) == [(5, 3), (5, 4), (5, 5), (6, 3), (6, 5), (7, 3), (7, 4), (7, 5)]"
+      ]
+    },
+    {
+      "id": 296,
+      "signature": "sort_sublists_and_main(lists)"
+    },
+    {
+      "id": 300,
+      "reviewed": false,
+      "tests": [
+        "assert sum_of_first_10_nonagonal_numbers([-4, 0]) == [0, 0]"
+      ]
+    },
+    {
+      "id": 304,
+      "reviewed": false,
+      "tests": [
+        "assert maxAverageOf3DPath([[[7]]]) == 7",
+        "assert maxAverageOf3DPath([[[1, 5], [1, 1]], [[1, 5], [1, 1]]]) == 3"
+      ]
+    },
+    {
+      "id": 305,
+      "reviewed": false,
+      "tests": [
+        "assert filter_students_by_class({'X': {'Jo': (181, 75), 'Li': (165, 75)}}, {'X': 170}, {'X': 60}) == {'X': {'Jo': (181, 75)}}"
+      ]
+    },
+    {
+      "id": 307,
+      "reviewed": false,
+      "tests": [
+        "assert total_power_base_sum([(2, 5), (3, 3)]) == 14",
+        "assert total_power_base_sum([(9, 2), (5, 0), (10, 4)]) == 11"
+      ]
+    },
+    {
+      "id": 308,
+      "reviewed": false,
+      "tests": [
+        "assert extract_all_quotations(['\"dog\" and \"cat\"', \"plain\"]) == [[\"dog\", \"cat\"], []]",
+        "assert extract_all_quotations(['first \"one two\"', '\"x\"']) == [[\"one two\"], [\"x\"]]"
+      ]
+    },
+    {
+      "id": 311,
+      "signature": "sum_of_sublists_without_duplicates(lists)",
+      "reviewed": false,
+      "tests": [
+        "assert sum_of_sublists_without_duplicates([[2, 2, 3, 2], [4, 4, 4]]) == [7, 4]",
+        "assert sum_of_sublists_without_duplicates([[-1, -1, 5], [0, 3, 3, 0]]) == [4, 3]"
+      ]
+    },
+    {
+      "id": 313,
+      "reviewed": false,
+      "tests": [
+        "assert process_strings(['a,b.c', 'd e']) == 'a-b-c\\nd-e'",
+        "assert process_strings(['one:two, three']) == 'one-two--three'"
+      ]
+    },
+    {
+      "id": 322,
+      "signature": "total_area_tetrahedrons(sides)"
+    },
+    {
+      "id": 326,
+      "reviewed": false,
+      "tests": [
+        "assert process_and_concatenate_strings(['BlueSky', 'GreenTea']) == 'Blue Sky\\nGreen Tea'",
+        "assert process_and_concatenate_strings(['OneSmallStep']) == 'One Small Step'"
+      ]
+    },
+    {
+      "id": 329,
+      "reviewed": false,
+      "tests": [
+        "assert check_min_heaps([[1, 4, 3, 8], [3, 1, 4]]) == [True, False]",
+        "assert check_min_heaps([[2, 2, 2], [1, 8, 3, 4]]) == [True, False]"
+      ]
+    },
+    {
+      "id": 331,
+      "reviewed": false,
+      "tests": [
+        "assert top_3_students([[('A', 5), ('B', 1), ('C', 7), ('D', 2)]]) == [[('B', 1), ('D', 2), ('A', 5)]]",
+        "assert top_3_students([[('Z', 3), ('Y', 2), ('X', 1)]]) == [[('X', 1), ('Y', 2), ('Z', 3)]]"
+      ]
+    },
+    {
+      "id": 338,
+      "reviewed": false,
+      "tests": [
+        "assert is_special_year(1900) is True",
+        "assert is_special_year(2028) is True"
+      ]
+    },
+    {
+      "id": 346,
+      "signature": "check_all_expressions(expressions)"
+    },
+    {
+      "id": 364,
+      "signature": "process_string_list(strings)"
+    }
+  ]
+}

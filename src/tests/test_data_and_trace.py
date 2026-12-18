@@ -35,7 +35,7 @@ class DataAndTraceTests(unittest.TestCase):
             "id": 1,
             "raw_problem": "def base(x):\n    \"\"\"Return x.\"\"\"",
             "new_problem": "def extended(x):\n    \"\"\"Return base(x).\"\"\"",
-            "test_code": "assert extended(1) == 1\nassert extended(2) == 2",
+            "test_code": "assert extended(1) == 1\nassert extended(2) == 2\nassert extended(3) == 3",
         }
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "data.json"
@@ -94,7 +94,7 @@ class DataAndTraceTests(unittest.TestCase):
             "id": 1,
             "raw_problem": "def base(x):\n    pass",
             "new_problem": "def extended(x):\n    pass",
-            "test_code": "assert extended(1) == 1",
+            "test_code": "assert extended(1) == 1\nassert extended(2) == 2",
         }
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "data.json"

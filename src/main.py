@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 
+from src.agents.generation import GenerationModelConfig
 from src.analysis.trace import (
     FunctionCallRecord,
     PublicTestOutcome,
@@ -26,6 +27,7 @@ from src.experiments.storage import RunStorage
 from src.llm import APICallBudget, LLMResponse, OpenAICompatibleClient
 from src.models import FunctionMetadata, GenerationTask, TestCase
 from src.pipeline import run_clear_task
+from src.prepare import prepare_public_tests
 from src.reuse import docker_image_available, load_original_environment
 
 
@@ -71,6 +73,7 @@ def _inspect(args: argparse.Namespace) -> int:
         print(
             f"{dataset_name}: tasks={report.valid_count}, contracts={contracts}, "
             f"public_tests={report.public_tests}, "
+            f"pending_public_tests={2 * len(loaded.tasks) - report.public_tests}, "
             f"held_out_tests={report.held_out_tests}, filtered={dict(report.filtered_reasons)}, "
             f"issues={dict(report.issues)}"
         )
@@ -135,15 +138,16 @@ def _mock() -> int:
 
 def _run(args: argparse.Namespace) -> int:
     if not args.allow_api:
-        raise RuntimeError("run mode requires --allow-api")
+        raise RuntimeError(f"{args.mode} mode requires --allow-api")
     required = {
-        "--run-id": args.run_id,
         "--model": args.model or os.getenv("CLEAR_MODEL"),
         "--api-endpoint": args.api_endpoint or os.getenv("CLEAR_API_ENDPOINT"),
         "--model-kind": args.model_kind,
         "--max-api-requests": args.max_api_requests,
         "--max-total-tokens": args.max_total_tokens,
     }
+    if args.mode == "run":
+        required["--run-id"] = args.run_id
     missing = [name for name, value in required.items() if value in (None, "")]
     if missing:
         raise RuntimeError("missing required arguments: " + ", ".join(missing))
@@ -156,13 +160,26 @@ def _run(args: argparse.Namespace) -> int:
         model_name=required["--model"],
         api_endpoint=required["--api-endpoint"],
         api_key_env=api_key_env,
-        run_id=args.run_id,
+        run_id=args.run_id or "prepare",
         allow_real_api=True,
         temperature=temperature,
     )
-    if not docker_image_available(config.docker_image):
-        raise RuntimeError(f"Docker daemon or {config.docker_image} is unavailable")
     dataset_name, path = _dataset(config, args.dataset)
+    budget = APICallBudget(args.max_api_requests, args.max_total_tokens)
+    client = OpenAICompatibleClient(
+        endpoint=config.api_endpoint,
+        api_key=api_key,
+        allow_real_api=True,
+        timeout_s=config.request_timeout_s,
+        max_retries=config.request_retries,
+        budget=budget,
+    )
+    if args.mode == "prepare":
+        if args.task_id is not None:
+            raise RuntimeError("prepare builds a shared dataset suite; omit --task-id")
+        output = prepare_public_tests(path, dataset_name, client, GenerationModelConfig.from_datr_config(config))
+        print(f"Drafts for manual review: {output}")
+        return 0
     loaded = load_generation_dataset(path, dataset_name)
     if args.task_id is None:
         tasks = loaded.tasks
@@ -170,6 +187,12 @@ def _run(args: argparse.Namespace) -> int:
         tasks = tuple(item for item in loaded.tasks if str(item.task_id) == args.task_id)
         if not tasks:
             raise RuntimeError(f"task not found: {args.task_id}")
+    pending = [task.task_id for task in tasks if len(task.public_tests) != 2]
+    if pending:
+        raise RuntimeError(f"missing reviewed public tests in {path.with_suffix('.public.json')} for {pending}")
+    if not docker_image_available(config.docker_image):
+        raise RuntimeError(f"Docker daemon or {config.docker_image} is unavailable")
+    suite_path = path.with_suffix(".public.json")
     metadata = {
         "method_version": config.method_version,
         "run_id": config.run_id,
@@ -178,7 +201,8 @@ def _run(args: argparse.Namespace) -> int:
         "model": config.model_name,
         "model_kind": args.model_kind,
         "data_source_hash": _file_hash(path),
-        "split_protocol": "first-two-public-rest-held-out",
+        "split_protocol": "reserve-one-original-then-fill-two-public",
+        "public_suite_hash": _file_hash(suite_path) if suite_path.exists() else None,
         "prompt_versions": {
             "initial": INITIAL_PROMPT_VERSION,
             "diagnosis": DIAGNOSIS_PROMPT_VERSION,
@@ -187,16 +211,7 @@ def _run(args: argparse.Namespace) -> int:
         "config": to_jsonable(config),
     }
     storage = RunStorage.create(config.output_root, config.run_id, metadata)
-    budget = APICallBudget(args.max_api_requests, args.max_total_tokens)
-    client = OpenAICompatibleClient(
-        endpoint=config.api_endpoint,
-        api_key=api_key,
-        allow_real_api=True,
-        timeout_s=config.request_timeout_s,
-        max_retries=config.request_retries,
-        audit_hook=lambda event, payload: storage.append_event(event, payload),
-        budget=budget,
-    )
+    client.audit_hook = lambda event, payload: storage.append_event(event, payload)
     completed = []
     for task in tasks:
         result = run_clear_task(task, config, client, storage=storage)
@@ -248,7 +263,7 @@ def _run(args: argparse.Namespace) -> int:
 def main() -> int:
     load_original_environment()
     parser = argparse.ArgumentParser(description="CLEAR reproduction runner")
-    parser.add_argument("--mode", choices=("inspect", "mock", "run"), default="inspect")
+    parser.add_argument("--mode", choices=("inspect", "mock", "prepare", "run"), default="inspect")
     parser.add_argument("--dataset", choices=("all", "humaneval", "mbpp"), default="all")
     parser.add_argument("--task-id")
     parser.add_argument("--run-id")
@@ -266,7 +281,7 @@ def main() -> int:
         if args.mode == "mock":
             return _mock()
         if args.dataset == "all":
-            raise RuntimeError("run mode requires one dataset")
+            raise RuntimeError(f"{args.mode} mode requires one dataset")
         return _run(args)
     except Exception as error:
         parser.error(str(error))

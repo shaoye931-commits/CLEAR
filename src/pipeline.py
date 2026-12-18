@@ -71,6 +71,8 @@ def run_clear_task(
     trace_collector: TraceCollector = collect_public_trace,
     storage: RunStorage | None = None,
 ) -> PipelineResult:
+    if len(task.public_tests) != 2:
+        raise ValueError(f"task {task.task_id} requires exactly two reviewed public tests")
     started = time.perf_counter()
     record = TaskRunRecord(
         task.task_id,

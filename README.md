@@ -56,7 +56,7 @@ Its core features include:
 ## 2. Approach
 
 CLEAR employs a multi-stage iterative process to ensure quality in Assignment Code Generation:
-![CLEAR Framework](fame.png)
+![CLEAR Framework](Figure.png)
 
 ## 3. Project Structure
 
